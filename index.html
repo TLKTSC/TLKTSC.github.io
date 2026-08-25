@@ -15,7 +15,7 @@
         canvas {
             display: block;
         }
-        #skor, #sure, #can, #canBar {
+        #skor, #sure, #can, #canBar, #canBarText {
             position: absolute;
             color: white;
             font-size: 24px;
@@ -154,6 +154,7 @@
             if (can < maxCan) can++;
             seriAtes = true;
         }
+        // R TUŞU: ANINDA YENİDEN BAŞLAT
         if (e.code === 'KeyR') {
             oyunuYenidenBaslat();
         }
@@ -193,9 +194,9 @@
             canSayaci = 20;
         }
 
-        // Zorluk artışı
-        let hizArtisi = Math.min(oyunSuresi * 0.1, 6);
-        let ekDusman = Math.min(Math.floor(oyunSuresi / 5), 4);
+        // Zorluk artışı (Biraz yavaşlattık)
+        let hizArtisi = Math.min(oyunSuresi * 0.05, 4);
+        let ekDusman = Math.min(Math.floor(oyunSuresi / 5), 3);
 
         for (let i = 0; i < 1 + ekDusman; i++) {
             let kenar = Math.floor(Math.random() * 4);
@@ -206,7 +207,7 @@
             else { x = canvas.width + 30; y = Math.random() * canvas.height; }
             
             let tip = Math.random() < 0.2 ? "hizli" : "normal";
-            let hiz = tip === "hizli" ? (Math.random() * 2 + 6 + hizArtisi) : (Math.random() * 2 + 3 + hizArtisi);
+            let hiz = tip === "hizli" ? (Math.random() * 2 + 4 + hizArtisi) : (Math.random() * 2 + 2 + hizArtisi);
             
             dusmanlar.push({ x: x, y: y, hiz: hiz, tip: tip, omur: 300 });
         }
@@ -214,6 +215,7 @@
         setTimeout(dusmanEkle, 1000);
     }
 
+    // R TUŞU VE BUTON İÇİN YENİDEN BAŞLATMA FONKSİYONU
     function oyunuYenidenBaslat() {
         can = maxCan;
         skor = 0;
@@ -226,8 +228,9 @@
         
         document.getElementById('gameOver').style.display = 'none';
         
-        // Döngüyü yeniden başlat
+        // Önceki zamanlayıcıyı temizle
         clearTimeout(dusmanEkleTimer);
+        // Döngüyü yeniden başlat
         dusmanEkleTimer = setTimeout(dusmanEkle, 1000);
     }
 
