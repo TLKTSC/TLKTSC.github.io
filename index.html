@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uzay Avcısı - Web Oyunu</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0a0a1a;
+            font-family: 'Consolas', monospace;
+            cursor: crosshair;
+        }
+        canvas {
+            display: block;
+        }
+        #skor, #sure, #can, #canBar {
+            position: absolute;
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid #555;
+            z-index: 10;
+        }
+        #skor { top: 20px; left: 20px; color: #00ff00; }
+        #sure { top: 70px; left: 20px; color: #00ffff; }
+        #can { top: 120px; left: 20px; color: red; }
+        
+        #canBar {
+            top: 170px; left: 20px; width: 240px; height: 20px;
+            background: #333; padding: 0; border: none;
+        }
+        #canBarFill {
+            height: 100%; width: 100%;
+            background: yellow;
+            border-radius: 10px;
+            transition: width 0.2s;
+        }
+        #canBarText {
+            position: absolute; top: 170px; left: 20px; width: 240px;
+            text-align: center; font-size: 14px; color: black; font-weight: bold;
+            line-height: 20px; z-index: 11;
+        }
+        
+        #gameOver {
+            display: none;
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            background: rgba(0,0,0,0.9);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid red;
+            z-index: 100;
+        }
+        #gameOver h1 { color: red; font-size: 60px; margin: 0; }
+        #gameOver p { color: white; font-size: 20px; }
+        #gameOver button {
+            font-size: 20px; padding: 10px 20px; margin-top: 20px;
+            cursor: pointer; background: #00ff00; border: none; border-radius: 5px;
+        }
+        
+        #kontroller {
+            position: absolute; bottom: 20px; right: 20px;
+            color: #aaa; font-size: 14px; background: rgba(0,0,0,0.5);
+            padding: 10px; border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="skor">SKOR: 0</div>
+    <div id="sure">SÜRE: 0sn</div>
+    <div id="can">CAN: 5/5</div>
+    
+    <div id="canBar">
+        <div id="canBarFill"></div>
+    </div>
+    <div id="canBarText">Can Yenileme: 20sn</div>
+
+    <div id="kontroller">
+        <b>Kontroller:</b><br>
+        Mouse: Hareket<br>
+        Sol Tık: Ateş Et<br>
+        Space: Can Ekle & Seri Ateş<br>
+        R: Yeniden Başlat
+    </div>
+
+    <div id="gameOver">
+        <h1>GAME OVER</h1>
+        <p id="finalSkor">Skorun: 0</p>
+        <p id="finalSure">Süre: 0sn</p>
+        <button onclick="oyunuYenidenBaslat()">R İle Yeniden Başlat</button>
+    </div>
+
+    <canvas id="oyunAlani"></canvas>
+
+<script>
+    // --- AYARLAR ---
+    const canvas = document.getElementById('oyunAlani');
+    const ctx = canvas.getContext('2d');
+    
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    });
+
+    // Oyun Değişkenleri
+    let mouseX = canvas.width / 2;
+    let mouseY = canvas.height / 2;
+    let can = 5;
+    let maxCan = 5;
+    let skor = 0;
+    let oyunSuresi = 0;
+    let canSayaci = 20;
+    
+    let mermiler = [];
+    let dusmanlar = [];
+    let patlamalar = [];
+    let yildizlar = [];
+
+    let seriAtes = false;
+    let oyunBitti = false;
+
+    // Yıldızları Oluştur
+    for (let i = 0; i < 200; i++) {
+        yildizlar.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            boyut: Math.random() * 2 + 1
+        });
+    }
+
+    // Olaylar
+    canvas.addEventListener('mousemove', (e) => {
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+        if (e.button === 0) atesEt(e.clientX, e.clientY);
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+            e.preventDefault();
+            if (can < maxCan) can++;
+            seriAtes = true;
+        }
+        if (e.code === 'KeyR') {
+            oyunuYenidenBaslat();
+        }
+    });
+
+    document.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') seriAtes = false;
+    });
+
+    // Fonksiyonlar
+    function atesEt(hedefX, hedefY) {
+        if (oyunBitti) return;
+        let dx = hedefX - mouseX;
+        let dy = hedefY - mouseY;
+        let mesafe = Math.sqrt(dx*dx + dy*dy);
+        
+        if (mesafe > 5) {
+            let hiz = 25;
+            mermiler.push({
+                x: mouseX,
+                y: mouseY,
+                vx: (dx / mesafe) * hiz,
+                vy: (dy / mesafe) * hiz
+            });
+        }
+    }
+
+    function dusmanEkle() {
+        if (oyunBitti) return;
+        
+        oyunSuresi++;
+        
+        // Can Yenileme
+        canSayaci--;
+        if (canSayaci <= 0) {
+            if (can < maxCan) can++;
+            canSayaci = 20;
+        }
+
+        // Zorluk artışı
+        let hizArtisi = Math.min(oyunSuresi * 0.1, 6);
+        let ekDusman = Math.min(Math.floor(oyunSuresi / 5), 4);
+
+        for (let i = 0; i < 1 + ekDusman; i++) {
+            let kenar = Math.floor(Math.random() * 4);
+            let x, y;
+            if (kenar === 0) { x = Math.random() * canvas.width; y = -30; }
+            else if (kenar === 1) { x = Math.random() * canvas.width; y = canvas.height + 30; }
+            else if (kenar === 2) { x = -30; y = Math.random() * canvas.height; }
+            else { x = canvas.width + 30; y = Math.random() * canvas.height; }
+            
+            let tip = Math.random() < 0.2 ? "hizli" : "normal";
+            let hiz = tip === "hizli" ? (Math.random() * 2 + 6 + hizArtisi) : (Math.random() * 2 + 3 + hizArtisi);
+            
+            dusmanlar.push({ x: x, y: y, hiz: hiz, tip: tip, omur: 300 });
+        }
+
+        setTimeout(dusmanEkle, 1000);
+    }
+
+    function oyunuYenidenBaslat() {
+        can = maxCan;
+        skor = 0;
+        oyunSuresi = 0;
+        canSayaci = 20;
+        mermiler = [];
+        dusmanlar = [];
+        patlamalar = [];
+        oyunBitti = false;
+        
+        document.getElementById('gameOver').style.display = 'none';
+        
+        // Döngüyü yeniden başlat
+        clearTimeout(dusmanEkleTimer);
+        dusmanEkleTimer = setTimeout(dusmanEkle, 1000);
+    }
+
+    let dusmanEkleTimer;
+
+    // --- OYUN DÖNGÜSÜ ---
+    function oyunDongusu() {
+        if (can <= 0 && !oyunBitti) {
+            oyunBitti = true;
+            document.getElementById('finalSkor').innerText = "Skorun: " + skor;
+            document.getElementById('finalSure').innerText = "Süre: " + oyunSuresi + "sn";
+            document.getElementById('gameOver').style.display = 'block';
+            clearTimeout(dusmanEkleTimer);
+            return;
+        }
+
+        if (oyunBitti) return;
+
+        // --- TEMİZLE VE ÇİZ ---
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Yıldızlar
+        for (let yildiz of yildizlar) {
+            ctx.fillStyle = "white";
+            ctx.fillRect(yildiz.x, yildiz.y, yildiz.boyut, yildiz.boyut);
+        }
+
+        // Bilgi Ekranı (HTML ile güncelleniyor)
+        document.getElementById('skor').innerText = "SKOR: " + skor;
+        document.getElementById('sure').innerText = "SÜRE: " + oyunSuresi + "sn";
+        document.getElementById('can').innerText = "CAN: " + can + "/" + maxCan;
+        
+        let barYuzde = (canSayaci / 20) * 100;
+        document.getElementById('canBarFill').style.width = barYuzde + "%";
+        document.getElementById('canBarText').innerText = "Can Yenileme: " + canSayaci + "sn";
+
+        // --- MERMİLER ---
+        for (let i = mermiler.length - 1; i >= 0; i--) {
+            let m = mermiler[i];
+            m.x += m.vx;
+            m.y += m.vy;
+            
+            ctx.fillStyle = "#00ffff";
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, 5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            if (m.x < -20 || m.x > canvas.width + 20 || m.y < -20 || m.y > canvas.height + 20) {
+                mermiler.splice(i, 1);
+            }
+        }
+
+        // --- DÜŞMANLAR ---
+        for (let i = dusmanlar.length - 1; i >= 0; i--) {
+            let d = dusmanlar[i];
+            
+            d.omur--;
+            if (d.omur <= 0) {
+                patlamalar.push({ x: d.x, y: d.y, omur: 10 });
+                dusmanlar.splice(i, 1);
+                continue;
+            }
+
+            let dx = mouseX - d.x;
+            let dy = mouseY - d.y;
+            let mesafe = Math.sqrt(dx*dx + dy*dy);
+            
+            if (mesafe > 0) {
+                d.x += (dx / mesafe) * d.hiz;
+                d.y += (dy / mesafe) * d.hiz;
+            }
+            
+            // Renk seçimi
+            if (d.omur < 60) {
+                ctx.fillStyle = (Math.floor(d.omur / 5) % 2 === 0) ? "red" : "yellow";
+            } else {
+                ctx.fillStyle = d.tip === "hizli" ? "orange" : "yellow";
+            }
+            
+            ctx.beginPath();
+            ctx.arc(d.x, d.y, d.tip === "hizli" ? 15 : 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Çarpışma
+            if (mesafe < 25) {
+                can--;
+                dusmanlar.splice(i, 1);
+                continue;
+            }
+
+            // Mermi Çarpışması
+            for (let j = mermiler.length - 1; j >= 0; j--) {
+                let m = mermiler[j];
+                let mMesafe = Math.sqrt((m.x - d.x)**2 + (m.y - d.y)**2);
+                if (mMesafe < 20) {
+                    skor += d.tip === "hizli" ? 20 : 10;
+                    patlamalar.push({ x: d.x, y: d.y, omur: 10 });
+                    dusmanlar.splice(i, 1);
+                    mermiler.splice(j, 1);
+                    break;
+                }
+            }
+        }
+
+        // --- PATLAMALAR ---
+        for (let i = patlamalar.length - 1; i >= 0; i--) {
+            let p = patlamalar[i];
+            p.omur--;
+            
+            for (let j = 0; j < 6; j++) {
+                let aci = (j * 60) + (10 - p.omur) * 10;
+                let rad = aci * Math.PI / 180;
+                let uzaklik = 15 - p.omur;
+                
+                ctx.fillStyle = "white";
+                ctx.beginPath();
+                ctx.arc(p.x + Math.cos(rad) * uzaklik, p.y + Math.sin(rad) * uzaklik, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            if (p.omur <= 0) {
+                patlamalar.splice(i, 1);
+            }
+        }
+
+        // --- SERİ ATEŞ ---
+        if (seriAtes) {
+            atesEt(mouseX + 10, mouseY + 10);
+        }
+
+        requestAnimationFrame(oyunDongusu);
+    }
+
+    // Başlat
+    dusmanEkleTimer = setTimeout(dusmanEkle, 1000);
+    oyunDongusu();
+</script>
+</body>
+</html>
